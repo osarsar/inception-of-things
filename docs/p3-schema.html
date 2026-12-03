@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IoT — Partie 3</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1d2330; --muted: #5d6676; --line: #d5dae3;
+    --host: #eef1f6; --docker: #1d63ed; --k3d: #0f8a5f; --argo: #e96d2f; --dev: #7a3cc2;
+    --git: #24292f; --hub: #0b7fc7; --code-bg: #10151f; --code-ink: #d9e2f1;
+    --k3d-soft: #e3f4ec; --argo-soft: #fdeee5; --dev-soft: #efe6fa; --docker-soft: #e6eefc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f131a; --card: #171c25; --ink: #e6eaf1; --muted: #9aa4b5; --line: #2c3442;
+      --host: #141922; --docker: #5b9bff; --k3d: #3cc98e; --argo: #f39a63; --dev: #b58cf0;
+      --git: #c9d1d9; --hub: #4cb3ee; --code-bg: #0a0d12;
+      --k3d-soft: #12261e; --argo-soft: #2b1b12; --dev-soft: #221a30; --docker-soft: #15203a;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f131a; --card: #171c25; --ink: #e6eaf1; --muted: #9aa4b5; --line: #2c3442;
+    --host: #141922; --docker: #5b9bff; --k3d: #3cc98e; --argo: #f39a63; --dev: #b58cf0;
+    --git: #c9d1d9; --hub: #4cb3ee; --code-bg: #0a0d12;
+    --k3d-soft: #12261e; --argo-soft: #2b1b12; --dev-soft: #221a30; --docker-soft: #15203a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 40px 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: inherit; fill: var(--ink); }
+  .mono { font-family: ui-monospace, "DejaVu Sans Mono", Menlo, monospace; }
+  .w { fill: #fff !important; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  code { font-family: ui-monospace, "DejaVu Sans Mono", Menlo, monospace; font-size: 13px;
+         background: var(--host); padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre { background: var(--code-bg); color: var(--code-ink); padding: 16px; border-radius: 10px;
+        overflow-x: auto; font: 13px/1.55 ui-monospace, "DejaVu Sans Mono", Menlo, monospace; margin: 0; }
+  .ok { color: #3cc98e; } .dim { color: #8a93a3; } .or { color: #f39a63; } .pu { color: #c6a0ff; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .qa h3 { margin: 0 0 6px; font-size: 16px; }
+  .qa p { margin: 0; color: var(--muted); }
+  .check { color: var(--k3d); font-weight: 700; }
+  .table-wrap { overflow-x: auto; }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
+  .steps li { counter-increment: s; position: relative; padding: 0 0 14px 40px; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 26px; height: 26px;
+       border-radius: 50%; background: var(--argo); color: #fff; font-weight: 700; font-size: 13px;
+       display: grid; place-items: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Inception-of-Things — Partie 3 : K3d et Argo CD</h1>
+  <p class="sub">Plus de Vagrant : un cluster K3s qui tourne <b>dans des conteneurs Docker</b> (K3d), et <b>Argo CD</b> qui déploie automatiquement dans le namespace <b>dev</b> ce qui est écrit sur GitHub.</p>
+
+  <div class="card">
+  <svg viewBox="0 0 1080 800" role="img" aria-label="Schéma de la partie 3 : GitHub, Argo CD, K3d et Docker Hub">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+      <marker id="aA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--argo)"/></marker>
+      <marker id="aH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--hub)"/></marker>
+      <marker id="aG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--git)"/></marker>
+      <marker id="aD" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--dev)"/></marker>
+    </defs>
+
+    <!-- Internet services -->
+    <text x="20" y="28" font-size="13" font-weight="700" fill="var(--muted)">INTERNET</text>
+    <rect x="20" y="40" width="380" height="120" rx="12" fill="var(--card)" stroke="var(--git)" stroke-width="2"/>
+    <text x="38" y="68" font-size="15" font-weight="700" style="fill:var(--git)">GitHub — dépôt public</text>
+    <text x="38" y="90" font-size="12.5" class="mono">osarsar/osarsar-iot-playground</text>
+    <text x="38" y="114" font-size="12" class="mono" fill="var(--muted)">manifests/deployment.yaml</text>
+    <text x="38" y="132" font-size="12" class="mono" fill="var(--muted)">  image: wil42/playground:v1 → v2</text>
+    <text x="38" y="150" font-size="12" class="mono" fill="var(--muted)">manifests/service.yaml</text>
+
+    <rect x="680" y="40" width="380" height="120" rx="12" fill="var(--card)" stroke="var(--hub)" stroke-width="2"/>
+    <text x="698" y="68" font-size="15" font-weight="700" style="fill:var(--hub)">Docker Hub</text>
+    <text x="698" y="90" font-size="12.5" class="mono">wil42/playground</text>
+    <text x="698" y="114" font-size="12" class="mono" fill="var(--muted)">tags : v1 et v2 · port 8888</text>
+    <text x="698" y="138" font-size="12" fill="var(--muted)">l'image Docker de l'application</text>
+
+    <!-- 42 VM -->
+    <rect x="20" y="200" width="1040" height="580" rx="16" fill="var(--host)" stroke="var(--line)" stroke-width="1.5"/>
+    <text x="130" y="228" font-size="15" font-weight="700">Ta VM (la VM de 42) — scripts/install.sh puis scripts/setup.sh</text>
+
+    <!-- You -->
+    <rect x="40" y="246" width="250" height="96" rx="10" fill="var(--card)" stroke="var(--line)"/>
+    <text x="56" y="270" font-size="13" font-weight="700">Toi (terminal)</text>
+    <text x="56" y="292" font-size="12" class="mono" fill="var(--muted)">sed v1→v2 deployment.yaml</text>
+    <text x="56" y="310" font-size="12" class="mono" fill="var(--muted)">git commit + git push</text>
+    <text x="56" y="330" font-size="12" class="mono" fill="var(--muted)">curl localhost:8888</text>
+
+    <!-- push arrow -->
+    <path d="M110 246 V164" stroke="var(--git)" stroke-width="2.5" marker-end="url(#aG)"/>
+    <text x="120" y="190" font-size="12" font-weight="700" style="fill:var(--git)">① git push</text>
+
+    <!-- Docker -->
+    <rect x="320" y="246" width="720" height="514" rx="14" fill="var(--docker-soft)" stroke="var(--docker)" stroke-width="2"/>
+    <text x="340" y="272" font-size="14" font-weight="700" style="fill:var(--docker)">Docker</text>
+    <text x="410" y="272" font-size="12" fill="var(--muted)">nœuds = conteneurs</text>
+
+    <!-- k3d lb -->
+    <rect x="340" y="288" width="200" height="56" rx="8" fill="var(--card)" stroke="var(--docker)"/>
+    <text x="440" y="312" font-size="12.5" font-weight="700" text-anchor="middle">k3d-iot-serverlb</text>
+    <text x="440" y="330" font-size="11.5" text-anchor="middle" class="mono" fill="var(--muted)">hôte :8888 → cluster</text>
+
+    <!-- curl arrow -->
+    <path d="M290 316 H338" stroke="var(--dev)" stroke-width="2.5" marker-end="url(#aD)"/>
+    <text x="296" y="306" font-size="11" font-weight="700" style="fill:var(--dev)">⑤</text>
+
+    <!-- K3d cluster -->
+    <rect x="340" y="360" width="680" height="384" rx="12" fill="var(--k3d-soft)" stroke="var(--k3d)" stroke-width="2"/>
+    <text x="358" y="386" font-size="15" font-weight="700" style="fill:var(--k3d)">Cluster K3d « iot »</text>
+    <text x="358" y="406" font-size="12" class="mono" fill="var(--muted)">server-0 + agent-0 = conteneurs</text>
+
+    <!-- ns argocd -->
+    <rect x="358" y="422" width="310" height="304" rx="10" fill="var(--argo-soft)" stroke="var(--argo)" stroke-width="2"/>
+    <text x="374" y="448" font-size="14" font-weight="700" style="fill:var(--argo)">namespace argocd</text>
+    <rect x="374" y="462" width="278" height="46" rx="8" fill="var(--card)" stroke="var(--argo)"/>
+    <text x="388" y="482" font-size="12.5" font-weight="700">argocd-server</text>
+    <text x="388" y="499" font-size="11.5" fill="var(--muted)">interface web + API (login admin)</text>
+    <rect x="374" y="516" width="278" height="46" rx="8" fill="var(--card)" stroke="var(--argo)"/>
+    <text x="388" y="536" font-size="12.5" font-weight="700">argocd-repo-server</text>
+    <text x="388" y="553" font-size="11.5" fill="var(--muted)">lit le dépôt Git (manifests/)</text>
+    <rect x="374" y="570" width="278" height="46" rx="8" fill="var(--card)" stroke="var(--argo)"/>
+    <text x="388" y="590" font-size="12.5" font-weight="700">argocd-application-controller</text>
+    <text x="388" y="607" font-size="11.5" fill="var(--muted)">compare Git ↔ cluster et applique</text>
+    <rect x="374" y="624" width="278" height="88" rx="8" fill="var(--card)" stroke="var(--argo)" stroke-dasharray="5 4"/>
+    <text x="388" y="644" font-size="12.5" font-weight="700" style="fill:var(--argo)">Application « playground »</text>
+    <text x="388" y="662" font-size="11.5" class="mono" fill="var(--muted)">source : GitHub, manifests/</text>
+    <text x="388" y="679" font-size="11.5" class="mono" fill="var(--muted)">destination : namespace dev</text>
+    <text x="388" y="696" font-size="11.5" class="mono" fill="var(--muted)">sync auto + prune + selfHeal</text>
+
+    <!-- ns dev -->
+    <rect x="690" y="422" width="314" height="304" rx="10" fill="var(--dev-soft)" stroke="var(--dev)" stroke-width="2"/>
+    <text x="706" y="448" font-size="14" font-weight="700" style="fill:var(--dev)">namespace dev</text>
+    <rect x="706" y="470" width="282" height="56" rx="8" fill="var(--card)" stroke="var(--dev)"/>
+    <text x="720" y="494" font-size="12.5" font-weight="700">Service wil-playground</text>
+    <text x="720" y="512" font-size="11.5" class="mono" fill="var(--muted)">LoadBalancer :8888</text>
+    <path d="M847 526 V566" stroke="var(--dev)" stroke-width="2" marker-end="url(#aD)"/>
+    <rect x="746" y="568" width="202" height="64" rx="8" style="fill:var(--dev)"/>
+    <text x="847" y="594" font-size="13" font-weight="700" text-anchor="middle" class="w">pod wil-playground</text>
+    <text x="847" y="616" font-size="11.5" text-anchor="middle" class="mono w">wil42/playground:v2</text>
+    <text x="847" y="660" font-size="11.5" text-anchor="middle" class="mono" fill="var(--muted)">Deployment wil-playground</text>
+    <text x="847" y="680" font-size="11.5" text-anchor="middle" class="mono" fill="var(--muted)">{"status":"ok","message":"v2"}</text>
+
+    <!-- serverlb to service -->
+    <path d="M540 316 H846 V466" stroke="var(--dev)" stroke-width="2" fill="none" stroke-dasharray="6 4" marker-end="url(#aD)"/>
+
+    <!-- Argo pulls from GitHub -->
+    <path d="M330 160 V182 H678 V539 H656" stroke="var(--argo)" stroke-width="2.5" fill="none" marker-end="url(#aA)"/>
+    <text x="345" y="177" font-size="11.5" font-weight="700" style="fill:var(--argo)">② Argo CD lit GitHub (toutes les ~3 min, ou Refresh)</text>
+
+    <!-- Argo applies into dev -->
+    <path d="M652 668 H700 V610 H744" stroke="var(--argo)" stroke-width="2.5" fill="none" marker-end="url(#aA)"/>
+    <text x="704" y="714" font-size="11.5" font-weight="700" style="fill:var(--argo)">③ applique dans dev</text>
+
+    <!-- pull image -->
+    <path d="M870 160 V566" stroke="var(--hub)" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#aH)"/>
+    <text x="880" y="300" font-size="11.5" font-weight="700" style="fill:var(--hub)">④ pull de l'image</text>
+    <text x="880" y="316" font-size="11.5" style="fill:var(--hub)">wil42/playground:v2</text>
+  </svg>
+  </div>
+
+  <h2>La démo du v1 → v2 (vérifiée)</h2>
+<pre><span class="dim">$</span> kubectl get ns
+argocd    Active
+dev       Active
+<span class="dim">$</span> kubectl get pods -n dev
+wil-playground-7796fcdb67-swtm4   1/1   Running
+<span class="dim">$</span> curl http://localhost:8888/
+<span class="ok">{"status":"ok", "message": "v1"}</span>
+
+<span class="dim"># ① dans le dépôt osarsar-iot-playground</span>
+<span class="dim">$</span> sed -i 's/playground:v1/playground:v2/' manifests/deployment.yaml
+<span class="dim">$</span> git commit -am "Deploy wil42/playground v2" &amp;&amp; git push
+
+<span class="dim"># ② ③ ④ Argo CD voit le commit, met à jour dev, tire l'image v2   (≈ 3 à 5 min, ou bouton Refresh)</span>
+<span class="dim">$</span> kubectl -n argocd get application playground
+<span class="or">Synced   Healthy</span>
+<span class="dim">$</span> curl http://localhost:8888/
+<span class="ok">{"status":"ok", "message": "v2"}</span></pre>
+
+  <h2>Le jour de la défense</h2>
+  <div class="card">
+  <ol class="steps">
+    <li><code>git clone</code> du dépôt dans un dossier vide, puis <code>cd p3</code>.</li>
+    <li><code>./scripts/install.sh</code> installe Docker, kubectl et k3d (sudo demandé). Se déconnecter et se reconnecter pour le groupe docker.</li>
+    <li><code>./scripts/setup.sh</code> crée le cluster, les namespaces, installe Argo CD et l'Application, puis affiche le mot de passe admin.</li>
+    <li><code>kubectl -n argocd port-forward svc/argocd-server 8080:443</code> puis ouvrir <code>https://localhost:8080</code> (login <code>admin</code>).</li>
+    <li><code>curl localhost:8888</code> → v1. Changer le tag dans GitHub, push, Refresh dans Argo CD → <code>curl</code> → v2.</li>
+  </ol>
+  </div>
+<pre style="margin-top:12px"><span class="dim"># forcer Argo CD à relire GitHub tout de suite (au lieu d'attendre ~3 min)</span>
+kubectl -n argocd annotate application playground argocd.argoproj.io/refresh=normal --overwrite</pre>
+
+  <h2>Les fichiers</h2>
+  <div class="card table-wrap" style="padding:0">
+  <table>
+    <tr><th>Fichier</th><th>Rôle</th></tr>
+    <tr><td><code>p3/scripts/install.sh</code></td><td>Installe Docker (script officiel), kubectl (dernière version stable) et k3d.</td></tr>
+    <tr><td><code>p3/scripts/setup.sh</code></td><td>Crée le cluster K3d « iot » (1 server + 1 agent, port 8888 exposé), les namespaces <code>argocd</code> et <code>dev</code>, installe Argo CD, applique l'Application.</td></tr>
+    <tr><td><code>p3/scripts/clean.sh</code></td><td>Supprime le cluster (<code>k3d cluster delete iot</code>).</td></tr>
+    <tr><td><code>p3/confs/application.yaml</code></td><td>L'Application Argo CD : surveille <code>manifests/</code> du dépôt GitHub, déploie dans <code>dev</code>, sync automatique.</td></tr>
+    <tr><td><code>p3/confs/github-repo/manifests/</code></td><td>Copie de ce qui est sur GitHub : <code>deployment.yaml</code> (image wil42/playground) et <code>service.yaml</code> (port 8888).</td></tr>
+  </table>
+  </div>
+
+  <h2>Fiche de correction — partie 3</h2>
+  <div class="card table-wrap" style="padding:0">
+  <table>
+    <tr><th>Point vérifié</th><th>Comment le montrer</th></tr>
+    <tr><td><span class="check">✔</span> Au moins 2 namespaces : argocd et dev</td><td><code>kubectl get ns</code></td></tr>
+    <tr><td><span class="check">✔</span> Au moins 1 pod dans dev</td><td><code>kubectl get pods -n dev</code></td></tr>
+    <tr><td><span class="check">✔</span> Argo CD installé, accessible dans le navigateur</td><td>port-forward + login <code>admin</code></td></tr>
+    <tr><td><span class="check">✔</span> Login dans le nom du dépôt GitHub</td><td><code>osarsar-iot-playground</code></td></tr>
+    <tr><td><span class="check">✔</span> Image Docker Hub avec 2 tags</td><td><code>wil42/playground:v1</code> et <code>:v2</code></td></tr>
+    <tr><td><span class="check">✔</span> Mise à jour par commit + push, sync Argo CD</td><td>la démo ci-dessus</td></tr>
+  </table>
+  </div>
+
+  <h2>Questions probables du défenseur</h2>
+  <div class="grid">
+    <div class="card qa"><h3>K3s ou K3d ?</h3><p>K3s est un Kubernetes léger installé directement sur une machine. K3d lance K3s dans des conteneurs Docker : chaque nœud est un conteneur, le cluster se crée et se détruit en quelques secondes.</p></div>
+    <div class="card qa"><h3>CI / CD, c'est quoi ?</h3><p>Intégration continue : tester et construire le code à chaque changement. Déploiement continu : mettre automatiquement en production ce qui est validé. Ici, Argo CD fait le déploiement continu.</p></div>
+    <div class="card qa"><h3>C'est quoi Argo CD ?</h3><p>Un outil GitOps : Git est la source de vérité. Argo CD compare en permanence le dépôt et le cluster, et applique les différences pour que le cluster soit identique à Git.</p></div>
+    <div class="card qa"><h3>Namespace ou pod ?</h3><p>Un namespace est un espace logique qui range et isole des ressources (argocd, dev). Un pod est la plus petite unité qui fait tourner un ou plusieurs conteneurs, dans un namespace.</p></div>
+    <div class="card qa"><h3>prune et selfHeal ?</h3><p>prune : ce qui est supprimé de Git est supprimé du cluster. selfHeal : une modification faite à la main dans le cluster est annulée pour revenir à l'état de Git.</p></div>
+    <div class="card qa"><h3>Comment arrive-t-on sur localhost:8888 ?</h3><p>setup.sh crée le cluster avec <code>--port 8888:8888@loadbalancer</code>. Le Service de type LoadBalancer écoute sur 8888 dans le cluster ; le conteneur serverlb de k3d relie le port 8888 de la VM à ce Service.</p></div>
+    <div class="card qa"><h3>Où est Docker Hub dans tout ça ?</h3><p>GitHub contient seulement la configuration (quel tag utiliser). L'image elle-même (le code de l'app) est sur Docker Hub ; le nœud la télécharge quand le Deployment change de tag.</p></div>
+    <div class="card qa"><h3>Et si la sync ne se fait pas ?</h3><p>Argo CD relit Git toutes les ~3 minutes. On peut forcer : bouton Refresh puis Sync dans l'interface, ou la commande <code>annotate … refresh=normal</code>.</p></div>
+  </div>
+</main>
+</body>
+</html>
