@@ -1,0 +1,42 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+#
+# Inception-of-Things - Part 2: K3s and three simple applications
+#
+#   osarsarS (192.168.56.110) -> K3s server running 3 web apps behind
+#                                an Ingress (Traefik, bundled with K3s)
+
+LOGIN = "osarsar"
+
+# Official Fedora 45 (latest stable) box, published by the Fedora Project.
+BOX_NAME = "fedora-45"
+BOX_URL  = "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/" \
+           "x86_64/images/Fedora-Cloud-Base-Vagrant-VirtualBox-45-1.4.x86_64.vagrant.virtualbox.box"
+
+SERVER_IP = "192.168.56.110"
+
+Vagrant.configure("2") do |config|
+  config.vm.box              = BOX_NAME
+  config.vm.box_url          = BOX_URL
+  config.vm.box_check_update = false
+
+  # The box ships without VirtualBox Guest Additions: no shared folder.
+  # The manifests are copied with the "file" provisioner instead.
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+
+  config.vm.define "#{LOGIN}S" do |server|
+    server.vm.hostname = "#{LOGIN}S"
+    server.vm.network "private_network", ip: SERVER_IP
+
+    server.vm.provider "virtualbox" do |vb|
+      vb.name   = "#{LOGIN}S"
+      vb.cpus   = 1
+      vb.memory = 2048   # K3s server + Traefik + 5 app pods
+    end
+
+    server.vm.provision "file",  source: "confs", destination: "/tmp/confs"
+    server.vm.provision "shell", path: "scripts/common.sh"
+    server.vm.provision "shell", path: "scripts/server.sh",
+      env: { "NODE_IP" => SERVER_IP }
+  end
+end

@@ -1,0 +1,66 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+#
+# Inception-of-Things - Part 1: K3s and Vagrant
+#
+#   osarsarS  (192.168.56.110) -> K3s server (controller)
+#   osarsarSW (192.168.56.111) -> K3s agent  (worker)
+
+require "securerandom"
+
+LOGIN = "osarsar"
+
+# Official Fedora 45 (latest stable) box, published by the Fedora Project
+# itself (the HashiCorp public registry is not used).
+BOX_NAME = "fedora-45"
+BOX_URL  = "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/" \
+           "x86_64/images/Fedora-Cloud-Base-Vagrant-VirtualBox-45-1.4.x86_64.vagrant.virtualbox.box"
+
+SERVER_IP = "192.168.56.110"
+WORKER_IP = "192.168.56.111"
+
+# Shared secret used by the agent to join the server.
+# Generated once on the host and kept out of git (see .gitignore).
+TOKEN_FILE = File.join(__dir__, ".k3s_token")
+File.write(TOKEN_FILE, SecureRandom.hex(32)) unless File.exist?(TOKEN_FILE)
+K3S_TOKEN = File.read(TOKEN_FILE).strip
+
+# 1 CPU each. The server (control plane) needs 2 GB: with 1 GB the K3s
+# server process + Fedora end up constantly swapping and the API times out.
+# The agent only runs the kubelet and is fine with 1 GB.
+NODES = [
+  { name: "#{LOGIN}S",  ip: SERVER_IP, memory: 2048, script: "scripts/server.sh" },
+  { name: "#{LOGIN}SW", ip: WORKER_IP, memory: 1024, script: "scripts/worker.sh" },
+]
+
+Vagrant.configure("2") do |config|
+  config.vm.box              = BOX_NAME
+  config.vm.box_url          = BOX_URL
+  config.vm.box_check_update = false
+
+  # The box ships without VirtualBox Guest Additions: no shared folder needed.
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+
+  NODES.each do |node|
+    config.vm.define node[:name] do |machine|
+      machine.vm.hostname = node[:name]
+      machine.vm.network "private_network", ip: node[:ip]
+
+      machine.vm.provider "virtualbox" do |vb|
+        vb.name   = node[:name]
+        vb.cpus   = 1
+        vb.memory = node[:memory]
+        vb.linked_clone = true
+      end
+
+      # Common setup, then the role-specific K3s installation.
+      machine.vm.provision "shell", path: "scripts/common.sh"
+      machine.vm.provision "shell", path: node[:script],
+        env: {
+          "NODE_IP"   => node[:ip],
+          "SERVER_IP" => SERVER_IP,
+          "K3S_TOKEN" => K3S_TOKEN,
+        }
+    end
+  end
+end

@@ -1,0 +1,13 @@
+# LoadBalancer on port 8888: k3d maps host port 8888 to it,
+# so "curl http://localhost:8888/" reaches the app.
+apiVersion: v1
+kind: Service
+metadata:
+  name: wil-playground
+spec:
+  type: LoadBalancer
+  selector:
+    app: wil-playground
+  ports:
+    - port: 8888
+      targetPort: 8888

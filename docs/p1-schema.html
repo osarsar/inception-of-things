@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IoT — Partie 1</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1d2330; --muted: #5d6676; --line: #d5dae3;
+    --host: #eef1f6; --vagrant: #1868f2; --vbox: #183a61; --server: #0f8a5f; --agent: #c26a00;
+    --net: #7a3cc2; --nat: #8a93a3; --code-bg: #10151f; --code-ink: #d9e2f1;
+    --server-soft: #e3f4ec; --agent-soft: #fbefdf; --net-soft: #efe6fa;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f131a; --card: #171c25; --ink: #e6eaf1; --muted: #9aa4b5; --line: #2c3442;
+      --host: #141922; --vagrant: #5b9bff; --vbox: #8fb3dd; --server: #3cc98e; --agent: #f0a040;
+      --net: #b58cf0; --nat: #6f7888; --code-bg: #0a0d12; --code-ink: #d9e2f1;
+      --server-soft: #12261e; --agent-soft: #2a2013; --net-soft: #221a30;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 40px 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: inherit; fill: var(--ink); }
+  .mono { font-family: ui-monospace, "DejaVu Sans Mono", Menlo, monospace; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .step { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+          background: var(--vagrant); color: #fff; font-weight: 700; font-size: 13px; }
+  code { font-family: ui-monospace, "DejaVu Sans Mono", Menlo, monospace; font-size: 13px;
+         background: var(--host); padding: 1px 6px; border-radius: 4px; }
+  pre { background: var(--code-bg); color: var(--code-ink); padding: 16px; border-radius: 10px;
+        overflow-x: auto; font: 13px/1.5 ui-monospace, "DejaVu Sans Mono", Menlo, monospace; margin: 0; }
+  .ok { color: #3cc98e; } .dim { color: #8a93a3; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .qa h3 { margin: 0 0 6px; font-size: 16px; }
+  .qa p { margin: 0; color: var(--muted); }
+  .check { color: var(--server); font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Inception-of-Things — Partie 1 : K3s et Vagrant</h1>
+  <p class="sub">Deux VMs créées par Vagrant, reliées en un cluster Kubernetes (K3s) : <b>osarsarS</b> (server) et <b>osarsarSW</b> (agent).</p>
+
+  <div class="card">
+  <svg viewBox="0 0 1080 720" role="img" aria-label="Schéma de l'architecture de la partie 1">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+      </marker>
+      <marker id="arrNet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="var(--net)"/>
+      </marker>
+      <marker id="arrSrv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="var(--server)"/>
+      </marker>
+    </defs>
+
+    <!-- Host -->
+    <rect x="10" y="10" width="1060" height="700" rx="16" fill="var(--host)" stroke="var(--line)" stroke-width="1.5"/>
+    <text x="30" y="40" font-size="16" font-weight="700">TON PC — poste 42 (Ubuntu)</text>
+
+    <!-- Project files -->
+    <rect x="30" y="60" width="250" height="150" rx="10" fill="var(--card)" stroke="var(--line)"/>
+    <text x="46" y="86" font-size="14" font-weight="700">p1/</text>
+    <text x="46" y="110" font-size="13" class="mono">├── Vagrantfile</text>
+    <text x="46" y="130" font-size="13" class="mono">├── scripts/</text>
+    <text x="46" y="150" font-size="13" class="mono">│   ├── common.sh</text>
+    <text x="46" y="170" font-size="13" class="mono">│   ├── server.sh</text>
+    <text x="46" y="190" font-size="13" class="mono">│   └── worker.sh</text>
+
+    <!-- vagrant up -->
+    <path d="M280 135 H370" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
+    <circle cx="325" cy="112" r="12" fill="var(--vagrant)"/><text x="325" y="117" font-size="12" font-weight="700" text-anchor="middle" style="fill:#fff">1</text>
+    <text x="325" y="160" font-size="12" text-anchor="middle" class="mono" fill="var(--muted)">vagrant up</text>
+
+    <!-- Vagrant -->
+    <rect x="372" y="95" width="170" height="80" rx="10" fill="var(--vagrant)"/>
+    <text x="457" y="130" font-size="17" font-weight="700" text-anchor="middle" style="fill:#fff">Vagrant</text>
+    <text x="457" y="152" font-size="12" text-anchor="middle" style="fill:#fff">lit le Vagrantfile</text>
+
+    <!-- Box download -->
+    <rect x="640" y="60" width="410" height="70" rx="10" fill="var(--card)" stroke="var(--line)" stroke-dasharray="5 4"/>
+    <text x="656" y="86" font-size="13" font-weight="700">Box officielle Fedora 45</text>
+    <text x="656" y="108" font-size="12" class="mono" fill="var(--muted)">dl.fedoraproject.org → /goinfre (box_url)</text>
+    <path d="M640 100 H545" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
+    <circle cx="592" cy="80" r="12" fill="var(--vagrant)"/><text x="592" y="85" font-size="12" font-weight="700" text-anchor="middle" style="fill:#fff">2</text>
+
+    <!-- VirtualBox -->
+    <path d="M457 175 V222" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
+    <circle cx="478" cy="200" r="12" fill="var(--vagrant)"/><text x="478" y="205" font-size="12" font-weight="700" text-anchor="middle" style="fill:#fff">3</text>
+    <rect x="372" y="225" width="170" height="50" rx="10" fill="var(--vbox)"/>
+    <text x="457" y="256" font-size="15" font-weight="700" text-anchor="middle" style="fill:#fff">VirtualBox</text>
+    <path d="M410 275 L250 318" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
+    <path d="M504 275 L780 318" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)"/>
+    <text x="640" y="290" font-size="12" fill="var(--muted)">crée 2 VMs</text>
+
+    <!-- VM Server -->
+    <rect x="30" y="320" width="440" height="340" rx="14" fill="var(--server-soft)" stroke="var(--server)" stroke-width="2"/>
+    <text x="50" y="350" font-size="17" font-weight="700">VM osarsarS</text>
+    <text x="50" y="372" font-size="12" fill="var(--muted)">Fedora 45 · 1 CPU · 2 Go RAM</text>
+    <text x="50" y="400" font-size="12" class="mono" fill="var(--muted)">enp0s3  10.0.2.15       (NAT → internet)</text>
+    <text x="50" y="420" font-size="12" class="mono" font-weight="700" style="fill:var(--net)">enp0s8  192.168.56.110  (réseau privé)</text>
+    <rect x="50" y="440" width="400" height="160" rx="10" fill="var(--card)" stroke="var(--server)"/>
+    <text x="66" y="466" font-size="14" font-weight="700" style="fill:var(--server)">K3s — mode SERVER (le cerveau)</text>
+    <text x="66" y="492" font-size="13">• API server  <tspan class="mono">:6443</tspan>  (reçoit kubectl)</text>
+    <text x="66" y="514" font-size="13">• scheduler : choisit le nœud de chaque pod</text>
+    <text x="66" y="536" font-size="13">• base de données de l'état du cluster</text>
+    <text x="66" y="558" font-size="13">• kubelet + containerd</text>
+    <text x="66" y="584" font-size="12" fill="var(--muted)">installé par common.sh + server.sh</text>
+    <text x="50" y="630" font-size="13">kubectl <tspan class="check">✔</tspan>   ·   <tspan class="mono">vagrant ssh osarsarS</tspan> (clé SSH)</text>
+    <circle cx="436" cy="466" r="12" fill="var(--vagrant)"/><text x="436" y="471" font-size="12" font-weight="700" text-anchor="middle" style="fill:#fff">4</text>
+
+    <!-- VM Agent -->
+    <rect x="610" y="320" width="440" height="340" rx="14" fill="var(--agent-soft)" stroke="var(--agent)" stroke-width="2"/>
+    <text x="630" y="350" font-size="17" font-weight="700">VM osarsarSW</text>
+    <text x="630" y="372" font-size="12" fill="var(--muted)">Fedora 45 · 1 CPU · 1 Go RAM</text>
+    <text x="630" y="400" font-size="12" class="mono" fill="var(--muted)">enp0s3  10.0.2.15       (NAT → internet)</text>
+    <text x="630" y="420" font-size="12" class="mono" font-weight="700" style="fill:var(--net)">enp0s8  192.168.56.111  (réseau privé)</text>
+    <rect x="630" y="440" width="400" height="160" rx="10" fill="var(--card)" stroke="var(--agent)"/>
+    <text x="646" y="466" font-size="14" font-weight="700" style="fill:var(--agent)">K3s — mode AGENT (les bras)</text>
+    <text x="646" y="492" font-size="13">• kubelet : lance et surveille les pods</text>
+    <text x="646" y="514" font-size="13">• containerd : exécute les conteneurs</text>
+    <text x="646" y="536" font-size="13">• rejoint le server avec le TOKEN</text>
+    <text x="646" y="584" font-size="12" fill="var(--muted)">installé par common.sh + worker.sh</text>
+    <text x="630" y="630" font-size="13">kubectl <tspan class="check">✔</tspan>   ·   <tspan class="mono">vagrant ssh osarsarSW</tspan> (clé SSH)</text>
+    <circle cx="1016" cy="466" r="12" fill="var(--vagrant)"/><text x="1016" y="471" font-size="12" font-weight="700" text-anchor="middle" style="fill:#fff">4</text>
+
+    <!-- Private network link -->
+    <path d="M470 415 H610" stroke="var(--net)" stroke-width="3" marker-start="url(#arrNet)" marker-end="url(#arrNet)"/>
+    <text x="540" y="405" font-size="12" text-anchor="middle" style="fill:var(--net)" font-weight="700">réseau privé</text>
+    <text x="540" y="438" font-size="11" text-anchor="middle" class="mono" style="fill:var(--net)">192.168.56.0/24</text>
+
+    <!-- Join -->
+    <path d="M630 520 C560 520, 540 492, 452 492" stroke="var(--server)" stroke-width="2.5" fill="none" stroke-dasharray="7 5" marker-end="url(#arrSrv)"/>
+    <rect x="490" y="526" width="100" height="40" rx="6" fill="var(--card)" stroke="var(--server)"/>
+    <text x="540" y="543" font-size="11" text-anchor="middle" font-weight="700" style="fill:var(--server)">join :6443</text>
+    <text x="540" y="558" font-size="11" text-anchor="middle" style="fill:var(--server)">+ TOKEN</text>
+    <circle cx="540" cy="585" r="12" fill="var(--vagrant)"/><text x="540" y="590" font-size="12" font-weight="700" text-anchor="middle" style="fill:#fff">5</text>
+
+    <!-- Result -->
+    <text x="540" y="692" font-size="14" font-weight="700" text-anchor="middle">⑥ Résultat : un seul cluster Kubernetes de 2 nœuds</text>
+  </svg>
+  </div>
+
+  <h2>Résultat attendu (vérifié)</h2>
+<pre><span class="dim">[vagrant@osarsarS ~]$</span> kubectl get nodes -o wide
+NAME        STATUS   ROLES           VERSION        INTERNAL-IP      OS-IMAGE
+osarsars    <span class="ok">Ready</span>    control-plane   v1.37.2+k3s1   192.168.56.110   Fedora Linux 45
+osarsarsw   <span class="ok">Ready</span>    &lt;none&gt;          v1.37.2+k3s1   192.168.56.111   Fedora Linux 45</pre>
+
+  <h2>Les étapes</h2>
+  <div class="card" style="padding:0">
+  <table>
+    <tr><th>#</th><th>Ce qui se passe</th><th>Fichier</th></tr>
+    <tr><td><span class="step">1</span></td><td>On lance <code>vagrant up</code> dans <code>p1/</code>.</td><td>—</td></tr>
+    <tr><td><span class="step">2</span></td><td>Vagrant télécharge la box Fedora 45 depuis le site officiel de Fedora (<code>config.vm.box_url</code>), pas depuis le registre HashiCorp.</td><td><code>Vagrantfile</code></td></tr>
+    <tr><td><span class="step">3</span></td><td>VirtualBox crée les 2 VMs : nom, hostname, 1 CPU, RAM, et une 2<sup>e</sup> carte réseau privée avec IP fixe.</td><td><code>Vagrantfile</code></td></tr>
+    <tr><td><span class="step">4</span></td><td>Dans chaque VM : coupe firewalld, ajoute l'alias <code>k</code>, puis installe K3s (server ou agent).</td><td><code>common.sh</code>, <code>server.sh</code>, <code>worker.sh</code></td></tr>
+    <tr><td><span class="step">5</span></td><td>L'agent contacte <code>https://192.168.56.110:6443</code> avec le token secret ; le server l'accepte.</td><td><code>worker.sh</code></td></tr>
+    <tr><td><span class="step">6</span></td><td>Les 2 VMs forment un cluster ; <code>kubectl get nodes</code> les montre <b>Ready</b>.</td><td>—</td></tr>
+  </table>
+  </div>
+
+  <h2>Exigences du sujet</h2>
+  <div class="card" style="padding:0">
+  <table>
+    <tr><th>Exigence</th><th>Comment</th></tr>
+    <tr><td><span class="check">✔</span> 2 machines lancées avec Vagrant</td><td><code>vagrant up</code> crée osarsarS et osarsarSW</td></tr>
+    <tr><td><span class="check">✔</span> Noms : login + S / login + SW</td><td><code>machine.vm.hostname</code> et <code>vb.name</code></td></tr>
+    <tr><td><span class="check">✔</span> IP dédiée sur une interface dédiée</td><td><code>private_network</code> → <code>enp0s8</code> : .110 et .111</td></tr>
+    <tr><td><span class="check">✔</span> SSH sans mot de passe</td><td>clé SSH générée par Vagrant (<code>vagrant ssh</code>)</td></tr>
+    <tr><td><span class="check">✔</span> K3s controller sur S, agent sur SW</td><td><code>server.sh</code> / <code>worker.sh</code></td></tr>
+    <tr><td><span class="check">✔</span> kubectl installé</td><td>fourni par K3s (<code>/usr/local/bin/kubectl</code>)</td></tr>
+    <tr><td><span class="check">✔</span> Origine de la box indiquée</td><td><code>box_url</code> → dl.fedoraproject.org</td></tr>
+  </table>
+  </div>
+
+  <h2>Questions probables du défenseur</h2>
+  <div class="grid">
+    <div class="card qa"><h3>Pourquoi deux cartes réseau ?</h3><p><code>enp0s3</code> (NAT) donne internet mais a la même IP 10.0.2.15 dans les deux VMs. Les nœuds se parlent donc via <code>enp0s8</code> (192.168.56.x), d'où <code>--node-ip</code> et <code>--flannel-iface</code>.</p></div>
+    <div class="card qa"><h3>C'est quoi le token ?</h3><p>Un mot de passe partagé, généré une fois par le Vagrantfile dans <code>.k3s_token</code> (hors git). Sans lui, l'agent ne peut pas rejoindre le cluster.</p></div>
+    <div class="card qa"><h3>Server ou agent ?</h3><p>Le server dirige (API, scheduler, état du cluster). L'agent exécute seulement les pods qu'on lui attribue.</p></div>
+    <div class="card qa"><h3>Pourquoi Fedora et pas Rocky 10 ?</h3><p>VirtualBox 7.0 des postes 42 masque les instructions CPU FMA/F16C exigées par Rocky 10 (x86-64-v3) : le noyau paniquait. Fedora 45 tourne sur tout x86-64.</p></div>
+    <div class="card qa"><h3>Pourquoi 2 Go pour le server ?</h3><p>Le sujet conseille 1 Go. Avec 1 Go, le server K3s swappait en permanence et l'API ne répondait plus. L'agent, plus léger, reste à 1 Go.</p></div>
+    <div class="card qa"><h3>SSH sans mot de passe ?</h3><p>Vagrant remplace sa clé publique par une paire de clés générée pour chaque VM ; <code>vagrant ssh</code> l'utilise automatiquement.</p></div>
+  </div>
+</main>
+</body>
+</html>
